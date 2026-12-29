@@ -712,6 +712,7 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   const REV_V = 8.6, REV_V_MAX = 13, REV_VIEW = 3;                      // 역주행 때 차가 다가오는 빠르기
   const REV_FIRST = 1.0, REV_EVERY = 1.9, REV_TIME = 10;  // km, km, 초
   const HP = { cone: 12, block: 25, car: 30, big: 45, rev: 25 }; // 충돌 때 줄어드는 내구성(%). 주행 중에는 회복되지 않습니다.
+  const CARD_TIME = 2.8, CARD_SLOW = .4; // 도시 이름이 떠 있는 시간(초), 그동안의 화면 빠르기
   const NITRO_TIME = 3.6, NITRO_MUL = 1.5, TRAFFIC = .42;
 
   /* ---- 화면 ---- */
@@ -746,7 +747,7 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   let state = 'start', P = 40, V = 20, Vt = BASE_V, dist = 0, odo = 0, km0 = 0, level = 1, stageIdx = 0, stageStart = 0, stageNo = 0;
   let lane = 1, px = 0, pv = 0, tilt = 0, isRev = false, revT = 0, revNext = REV_FIRST, rv = 0, tod = 8;
   let obs = [], waveAt = 0, safe = 1, parts = [], flies = [], skids = [], shake = 0, flash = 0, clock = 0;
-  let hp = 100, hurt = 0, nitro = 0, boostT = 0, grace = 0, score = 0, combo = 0, comboT = 0, maxCombo = 0, nearN = 0, bestHit = false;
+  let cardT = 0, slowOn = false, hp = 100, hurt = 0, nitro = 0, boostT = 0, grace = 0, score = 0, combo = 0, comboT = 0, maxCombo = 0, nearN = 0, bestHit = false;
   let rpm = 1000, gear = 0, shiftT = 0, crashT = 0, bgShift = 0, wx = 0, wet = 0, visited = store.get('visited', []);
   let best = store.get('km', 0), bestScore = store.get('score', 0), challenge = 0;
   { const m = location.search.match(/[?&]km=([0-9.]+)/); if (m) challenge = parseFloat(m[1]) || 0; }
@@ -774,14 +775,14 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
     Snd.init(); Snd.pause(false);
     P = 0; V = 0; dist = 0; odo = 0; level = 1; stageIdx = 0; stageStart = 0; stageNo = 0; lane = 1; px = 0; pv = 0; isRev = false; rv = 0; revNext = REV_FIRST; tod = 10;
     obs = []; parts = []; flies = []; skids = []; waveAt = 95; safe = 1; hp = 100; hurt = 0; nitro = 0; boostT = 0; grace = 0; score = 0; combo = 0; comboT = 0; maxCombo = 0; nearN = 0; bestHit = false; gear = 0; rpm = 3800; shake = 0; flash = 0;
-    evict([0, 1]); state = 'playing'; show(''); $('combo').className = ''; $('mission-banner').className = ''; $('nitro').className = 'on'; visit(0);
+    evict([0, 1]); state = 'playing'; $('stage-card').style.animationPlayState = ''; show(''); $('combo').className = ''; $('mission-banner').className = ''; $('nitro').className = 'on'; visit(0);
     $('touch-guides').className = 'visible'; setTimeout(() => $('touch-guides').className = '', 3800);
-    card(THEMES[0].name, THEMES[0].sub); Snd.Music.stage(THEMES[0].m); Snd.Music.start(); Snd.apply(); Snd.duck(false); Snd.screech(0, 1, .55); Snd.shot('shift', .4, .8);
+    card(THEMES[0].name, THEMES[0].sub); cardT = CARD_TIME; slowOn = false; Snd.Music.stage(THEMES[0].m); Snd.Music.start(); Snd.apply(); Snd.duck(false); Snd.screech(0, 1, .55); Snd.shot('shift', .4, .8);
     for (let i = 0; i < 16; i++) smoke(i % 2 ? .9 : -.9, 1.4);
   }
   function visit(i) { if (!visited.includes(i)) { visited.push(i); store.set('visited', visited); } }
-  function pause() { if (state !== 'playing') return; state = 'paused'; show('pause'); Snd.pause(true); }
-  function resume() { if (state !== 'paused') return; state = 'playing'; show(''); Snd.pause(false); last = performance.now(); }
+  function pause() { if (state !== 'playing') return; state = 'paused'; $('stage-card').style.animationPlayState = 'paused'; show('pause'); Snd.pause(true); }
+  function resume() { if (state !== 'paused') return; state = 'playing'; $('stage-card').style.animationPlayState = ''; show(''); Snd.pause(false); last = performance.now(); }
   function crash(o) {
     state = 'crash'; crashT = 0; shake = 1; flash = .35; Snd.Music.stop(); Snd.crash(); Snd.quiet(); if (navigator.vibrate) try { navigator.vibrate([80, 40, 160]); } catch (e) {}
     $('mission-banner').className = ''; $('nitro').className = ''; $('combo').className = ''; $('touch-guides').className = '';
@@ -889,18 +890,20 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
 
     // 역주행
     const wasRev = isRev;
-    if (!isRev && dist >= revNext && boostT <= 0 && P - stageStart > 60) { isRev = true; revT = REV_TIME; obs = []; waveAt = odo + 33; flash = .8; $('mission-banner').className = 'active'; $('nitro').className = ''; Snd.siren(); Snd.screech(1, 1, .5); shake = .4; }
+    if (!isRev && cardT <= 0 && dist >= revNext && boostT <= 0 && P - stageStart > 60) { isRev = true; revT = REV_TIME; obs = []; waveAt = odo + 33; flash = .8; $('mission-banner').className = 'active'; $('nitro').className = ''; Snd.siren(); Snd.screech(1, 1, .5); shake = .4; }
     else if (isRev) { revT -= dt; $('mission-time').style.transform = `scaleX(${clamp(revT / REV_TIME, 0, 1)})`; if (revT <= 0) { isRev = false; revNext = dist + REV_EVERY; obs = []; waveAt = odo + Math.max(130, V * WORLD * 2.4); flash = .8; grace = 1; score += 1000; nitro = Math.min(1, nitro + .5); $('mission-banner').className = ''; $('nitro').className = 'on'; pop(tr('revOk'), '+' + pts(1000)); comboT = Math.max(comboT, 2); Snd.chime(); Snd.screech(-1, 1, .4); } }
     rv += clamp((isRev ? 1 : 0) - rv, -dt * 2.6, dt * 2.6);
 
     // 장애물 만들기
     const gapT = gapSec(), ref = isRev ? ws : Vt * WORLD, ahead = isRev ? Math.max(38, ws * 4) : clamp(ref * 4.6, 200, 300);
-    while (wasRev === isRev && waveAt < odo + ahead) { if (isRev) waveAt += pack(waveAt - odo); else wave(waveAt - odo); waveAt += ref * gapT * (.92 + Math.random() * .3); }
+    // 도시 이름이 사라진 뒤에만 차가 나오고, 다음 도시 관문 앞은 미리 비워 둡니다
+    if (cardT > 0) { cardT -= rdt; if (cardT <= 0) waveAt = odo + ahead; }
+    while (wasRev === isRev && cardT <= 0 && waveAt < odo + ahead && (isRev || P + waveAt - odo < stageStart + STAGE_LEN - 12)) { if (isRev) waveAt += pack(waveAt - odo); else wave(waveAt - odo); waveAt += ref * gapT * (.92 + Math.random() * .3); }
 
     // 충돌과 추월
     const dir = isRev ? -1 : 1, base = isRev ? ws : Math.min(V, Vt) * WORLD;
     for (let i = obs.length - 1; i >= 0; i--) {
-      const o = obs[i]; o.s += o.rate * base * dt * dir; o.a = Math.min(1, o.a + dt * 2.5);
+      const o = obs[i]; o.s += o.rate * base * dt * dir; if (o.fade) { o.a -= rdt * 3; if (o.a <= 0) { obs.splice(i, 1); continue; } } else o.a = Math.min(1, o.a + dt * 2.5);
       const ds = (o.s - P) * dir, close = Math.max(1, ws - o.rate * base), t = ds / close, was = o.pd === undefined ? ds : o.pd; o.pd = ds;
       if (!o.solid && !o.done) weave(o, t, dt, base);
       const lx = o.x - px;
@@ -919,7 +922,7 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   }
   function nextStage(quiet) {
     stageStart += STAGE_LEN; stageIdx = (stageIdx + 1) % 8; stageNo++; const t = THEMES[stageIdx]; evict([posMod(stageIdx - 1, 8), stageIdx, (stageIdx + 1) % 8]); if (quiet) return;
-    visit(stageIdx); score += 500; card(t.name, t.sub); Snd.Music.stage(t.m); Snd.chime();
+    visit(stageIdx); score += 500; card(t.name, t.sub); cardT = CARD_TIME; slowOn = true; for (const o of obs) o.done = o.fade = true; Snd.Music.stage(t.m); Snd.chime();
   }
   const TOP = [48, 84, 128, 178, 238, 320, 480];
   function transmission(dt, boost) {
@@ -1075,11 +1078,12 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   function speedLines() { const a = boostT > 0 ? .55 : isRev ? 0 : clamp((V - 30) / 130, 0, .38); if (a <= 0 || calm || state !== 'playing') return; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.6; ctx.beginPath(); const R = Math.hypot(W, H); for (let i = 0; i < 14 + a * 50; i++) { const t = Math.random() * 6.28, r = R * (.34 + Math.random() * .2), l = r + 40 + Math.random() * 90, c = Math.cos(t), s = Math.sin(t); ctx.moveTo(W / 2 + c * r, hor + s * r); ctx.lineTo(W / 2 + c * l, hor + s * l); } ctx.stroke(); }
 
   /* ---- 루프: 기기가 느리면 해상도를 자동으로 낮춥니다 ---- */
+  const cardPace = () => state === 'playing' && slowOn && cardT > 0 ? lerp(1, CARD_SLOW, clamp(Math.min((CARD_TIME - cardT) / .3, cardT / .6), 0, 1)) : 1; // 부드럽게 느려졌다가 돌아옵니다
   let last = performance.now(), slow = 0;
   function loop(now) {
     requestAnimationFrame(loop); const raw = (now - last) / 1000, rdt = clamp(raw || .016, 0, .05); last = now; if (state === 'paused') return;
     if (raw > .024 && raw < .2) slow++; else slow = Math.max(0, slow - .7); if (slow > 50 && dprCap > 1) { dprCap = dprCap > 1.5 ? 1.5 : 1; slow = 0; resize(); }
-    update(state === 'crash' ? rdt * .35 : rdt, rdt); render(); if (state === 'playing') Snd.Music.tick(clamp((level - 1) / 7 + (boostT > 0 ? .4 : 0), 0, 1));
+    update(rdt * (state === 'crash' ? .35 : cardPace()), rdt); render(); if (state === 'playing') Snd.Music.tick(clamp((level - 1) / 7 + (boostT > 0 ? .4 : 0), 0, 1));
   }
 
   /* ---- 입력 ---- */
