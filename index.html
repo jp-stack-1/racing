@@ -98,7 +98,7 @@
     padding: calc(20px + var(--st)) calc(22px + var(--sr)) calc(20px + var(--sb)) calc(22px + var(--sl));
   }
   .overlay.hidden { display: none; }
-  .solid { background: rgba(16, 20, 31, .92); justify-content: center; }
+  .solid { background: rgba(16, 20, 31, .92); justify-content: flex-start; } .solid .sheet { margin: auto; }
   .sheet { width: 100%; max-width: 420px; }
   #start-overlay .sheet { margin-top: auto; }
   h1 { font-size: clamp(38px, 12vw, 54px); line-height: 1.04; font-weight: 900; letter-spacing: -.045em; text-shadow: 0 3px 22px rgba(5, 8, 18, .55); }
@@ -111,6 +111,12 @@
   .records .hi b { color: var(--gold); }
   .btn-primary { width: 100%; min-height: 58px; border-radius: 8px; background: var(--red); color: #fff; font-size: 19px; font-weight: 900; }
   .btn-primary:active { background: #b93422; }
+  #calc { margin-bottom: 18px; border-top: 1px solid #39435c; font-size: 15px; }
+  #calc div { display: flex; align-items: baseline; gap: 10px; min-height: 36px; padding: 7px 0; border-bottom: 1px solid #2c3449; }
+  #calc dt { font-weight: 700; white-space: nowrap; } #calc dd { font-weight: 800; white-space: nowrap; margin-left: auto; }
+  #calc .eq { margin: 0; font-size: 12px; font-weight: 500; color: #c4c3c0; white-space: normal; } #calc .eq + dd { margin-left: auto; }
+  #calc .sum { border-bottom: 0; } #calc .sum dt { font-size: 16px; font-weight: 900; } #calc .sum dd { font-size: 24px; font-weight: 900; font-style: italic; color: var(--gold); }
+  .help b { font-weight: 700; color: var(--paper); }
   .btn-row { display: flex; gap: 10px; margin-top: 10px; }
   .btn-secondary { flex: 1; min-height: 48px; border-radius: 8px; background: #2a3247; font-size: 15px; font-weight: 700; }
   .btn-secondary:active { background: #38425c; }
@@ -201,7 +207,7 @@
       <div><span data-t="bestScore"></span><b class="num" id="start-score">0</b></div>
     </div>
     <button class="btn-primary" id="btn-start" data-t="start"></button>
-    <p class="help"><span data-t="help"></span><br /><span data-t="keys"></span></p>
+    <p class="help"><span data-t="help"></span><br /><b data-t="formula"></b><br /><span data-t="keys"></span></p>
     <a class="kofi" href="https://ko-fi.com/jeanp48511" target="_blank" rel="noopener noreferrer">☕ <span data-t="kofi"></span></a>
   </div>
 </div>
@@ -227,8 +233,13 @@
       <div class="hi"><span data-t="thisRun"></span><b class="num" id="final-dist"></b></div>
       <div><span data-t="best"></span><b class="num" id="final-best"></b></div>
     </div>
+    <dl id="calc" class="num">
+      <div><dt data-t="distPts"></dt><dd class="eq" id="bd-eq"></dd><dd id="bd-dist"></dd></div>
+      <div><dt data-t="playPts"></dt><dd class="eq" data-t="playSub"></dd><dd id="bd-play"></dd></div>
+      <div class="sum"><dt data-t="total"></dt><dd id="final-score"></dd></div>
+    </dl>
     <div class="records">
-      <div><span data-t="score"></span><b class="num" id="final-score"></b></div>
+      <div><span data-t="bestScore"></span><b class="num" id="final-bests"></b></div>
       <div><span data-t="maxCombo"></span><b class="num" id="final-combo"></b></div>
       <div><span data-t="near"></span><b class="num" id="final-near"></b></div>
     </div>
@@ -647,28 +658,28 @@ const THEMES = [
    ===================================================================== */
 const I18N = {
   ko: { tag: 'ko', loc: 'ko-KR', label: '한국어', title: '월드 헤리티지 드리프트', h1: '월드 헤리티지<br>드리프트', lead: '세계유산을 달리는 레이스,<br>최고 멀리 가는 사람은 누구일까?',
-    hp: '내구성', hit: '충돌!', hitSub: '내구성 -{n}%', best: '최고 기록', bestScore: '최고 점수', start: '주행 시작', help: '화면 왼쪽·오른쪽을 탭해 차선을 바꾸고, 아슬아슬하게 피해 니트로를 채우세요. 내구성이 0%가 되면 끝납니다.', keys: '키보드: ← → 이동, Space 니트로, P 일시정지', kofi: '당신의 도네이션 속도는?', langs: '언어 선택',
+    hp: '내구성', hit: '충돌!', hitSub: '내구성 -{n}%', distPts: '거리 점수', playPts: '플레이 점수', playSub: '콤보·추월·도시·역주행', total: '총점', newScore: '최고 점수 달성!', formula: '총점 = 거리 1 km당 1,000점 + 플레이 점수', best: '최고 기록', bestScore: '최고 점수', start: '주행 시작', help: '화면 왼쪽·오른쪽을 탭해 차선을 바꾸고, 아슬아슬하게 피해 니트로를 채우세요. 내구성이 0%가 되면 끝납니다.', keys: '키보드: ← → 이동, Space 니트로, P 일시정지', kofi: '당신의 도네이션 속도는?', langs: '언어 선택',
     paused: '일시정지', sfx: '효과음', mus: '배경 음악', resume: '계속 달리기', retry: '처음부터 다시', thisRun: '이번 기록', score: '점수', maxCombo: '최고 콤보', near: '아슬아슬 추월', again: '다시 달리기', share: '친구에게 도전장 보내기', stamps: '방문한 스테이지', soundBtn: '소리 켜기/끄기', nitroBtn: '니트로 부스터',
     mission: '역주행! 뒤에서 오는 차를 피하세요', pts: '{n}점', gear: '{n}단', times: '{n}회', time: ['아침', '낮', '노을', '밤'], nitro: '니트로', fired: '발사!', nitroOn: '니트로!', nitroSub: '부딪혀도 뚫고 갑니다', combo: '콤보 ×{n}', close: '아슬아슬!', smash: '돌파!', revOk: '역주행 성공',
-    beat: '최고 기록 돌파!', newBest: '최고 기록 달성!', over: '주행 종료', chal: '친구 기록 {n} km에 도전하세요!', chalWin: '친구 기록 {n} km를 넘었습니다!', chalLose: '친구 기록까지 {n} km 남았습니다.', reached: '{s}까지 달렸습니다.', copied: '도전장을 복사했습니다!', copyFail: '복사하지 못했습니다. 주소창의 링크를 보내 주세요.', shareText: '월드 헤리티지 드리프트 {n} km 달성! 나를 이겨 봐!', error: '오류: ',
+    beat: '최고 기록 돌파!', newBest: '최고 기록 달성!', over: '주행 종료', chal: '친구 기록 {n} km에 도전하세요!', chalWin: '친구 기록 {n} km를 넘었습니다!', chalLose: '친구 기록까지 {n} km 남았습니다.', reached: '{s}까지 달렸습니다.', copied: '도전장을 복사했습니다!', copyFail: '복사하지 못했습니다. 주소창의 링크를 보내 주세요.', shareText: '월드 헤리티지 드리프트 {n} km, {p}점 달성! 나를 이겨 봐!', error: '오류: ',
     st: [['한국 한옥 마을', '하회와 양동 · 2010년 세계유산 등재', '한'], ['일본 교토 거리', '고대 교토의 역사 기념물 · 1994년 등재', '교'], ['지중해 산토리니', '에게해의 화산섬', '산'], ['유럽 알프스 마을', '융프라우와 알레치 · 2001년 등재', '알'], ['이집트 기자 피라미드', '멤피스와 네크로폴리스 · 1979년 등재', '이'], ['인도 타지마할', '아그라의 무굴 건축 · 1983년 등재', '타'], ['이탈리아 로마', '로마 역사 지구 · 1980년 등재', '로'], ['페루 마추픽추', '안데스의 잉카 도시 · 1983년 등재', '마']] },
   en: { tag: 'en', loc: 'en-US', label: 'English', title: 'World Heritage Drift', h1: 'World Heritage<br>Drift', lead: 'A race through the world\'s heritage.<br>Who can drive the farthest?',
-    hp: 'Durability', hit: 'Crash!', hitSub: 'Durability -{n}%', best: 'Best distance', bestScore: 'Best score', start: 'Start driving', help: 'Tap the left or right side to change lanes. Dodge at the last moment to charge your nitro. At 0% durability, the run ends.', keys: 'Keyboard: ← → steer, Space nitro, P pause', kofi: 'What\'s your donation speed?', langs: 'Language',
+    hp: 'Durability', hit: 'Crash!', hitSub: 'Durability -{n}%', distPts: 'Distance', playPts: 'Driving', playSub: 'combos, passes, cities, wrong-way', total: 'Total', newScore: 'New best score!', formula: 'Total = 1,000 pts per km + driving points', best: 'Best distance', bestScore: 'Best score', start: 'Start driving', help: 'Tap the left or right side to change lanes. Dodge at the last moment to charge your nitro. At 0% durability, the run ends.', keys: 'Keyboard: ← → steer, Space nitro, P pause', kofi: 'What\'s your donation speed?', langs: 'Language',
     paused: 'Paused', sfx: 'Sound effects', mus: 'Music', resume: 'Keep driving', retry: 'Start over', thisRun: 'This run', score: 'Score', maxCombo: 'Best combo', near: 'Near misses', again: 'Drive again', share: 'Challenge a friend', stamps: 'Stages visited', soundBtn: 'Sound on/off', nitroBtn: 'Nitro boost',
     mission: 'Wrong way! Dodge cars from behind', pts: '{n} pts', gear: 'G{n}', times: '{n}', time: ['Morning', 'Day', 'Sunset', 'Night'], nitro: 'NITRO', fired: 'GO!', nitroOn: 'Nitro!', nitroSub: 'Smash right through traffic', combo: 'Combo ×{n}', close: 'Near miss!', smash: 'Smash!', revOk: 'Wrong way cleared',
-    beat: 'You beat your best!', newBest: 'New best distance!', over: 'Run over', chal: 'Beat your friend\'s {n} km!', chalWin: 'You beat your friend\'s {n} km!', chalLose: '{n} km short of your friend\'s record.', reached: 'You made it to {s}.', copied: 'Challenge copied!', copyFail: 'Couldn\'t copy. Share the page link instead.', shareText: 'I drove {n} km in World Heritage Drift. Can you beat me?', error: 'Error: ',
+    beat: 'You beat your best!', newBest: 'New best distance!', over: 'Run over', chal: 'Beat your friend\'s {n} km!', chalWin: 'You beat your friend\'s {n} km!', chalLose: '{n} km short of your friend\'s record.', reached: 'You made it to {s}.', copied: 'Challenge copied!', copyFail: 'Couldn\'t copy. Share the page link instead.', shareText: 'I drove {n} km for {p} pts in World Heritage Drift. Can you beat me?', error: 'Error: ',
     st: [['Hanok Village, Korea', 'Hahoe and Yangdong · Inscribed 2010', 'KR'], ['Kyoto, Japan', 'Monuments of Ancient Kyoto · Inscribed 1994', 'JP'], ['Santorini, Greece', 'Volcanic island in the Aegean', 'GR'], ['Alpine Village', 'Jungfrau-Aletsch · Inscribed 2001', 'CH'], ['Giza Pyramids, Egypt', 'Memphis and its Necropolis · Inscribed 1979', 'EG'], ['Taj Mahal, India', 'Mughal architecture in Agra · Inscribed 1983', 'IN'], ['Rome, Italy', 'Historic Centre of Rome · Inscribed 1980', 'IT'], ['Machu Picchu, Peru', 'Inca city in the Andes · Inscribed 1983', 'PE']] },
   ja: { tag: 'ja', loc: 'ja-JP', label: '日本語', title: 'ワールドヘリテージ・ドリフト', h1: 'ワールド<br>ヘリテージ<br>ドリフト', lead: '世界遺産を駆け抜けるレース。<br>いちばん遠くまで走れるのは誰？',
-    hp: '耐久度', hit: '衝突！', hitSub: '耐久度 -{n}%', best: '最高記録', bestScore: '最高スコア', start: 'スタート', help: '画面の左右をタップして車線変更。ギリギリでかわすとニトロがたまります。耐久度が0%になると終了です。', keys: 'キーボード：← → 移動、Space ニトロ、P 一時停止', kofi: 'あなたのドネーション速度は？', langs: '言語',
+    hp: '耐久度', hit: '衝突！', hitSub: '耐久度 -{n}%', distPts: '距離ポイント', playPts: 'プレイポイント', playSub: 'コンボ・追い越し・都市・逆走', total: '合計', newScore: '最高スコアを達成！', formula: '合計 = 1 kmごとに1,000点 + プレイポイント', best: '最高記録', bestScore: '最高スコア', start: 'スタート', help: '画面の左右をタップして車線変更。ギリギリでかわすとニトロがたまります。耐久度が0%になると終了です。', keys: 'キーボード：← → 移動、Space ニトロ、P 一時停止', kofi: 'あなたのドネーション速度は？', langs: '言語',
     paused: '一時停止', sfx: '効果音', mus: 'BGM', resume: '走り続ける', retry: '最初からやり直す', thisRun: '今回の記録', score: 'スコア', maxCombo: '最高コンボ', near: 'ギリギリ回避', again: 'もう一度走る', share: '友だちに挑戦状を送る', stamps: '訪れたステージ', soundBtn: '音のオン・オフ', nitroBtn: 'ニトロブースト',
     mission: '逆走！後ろから来る車をよけろ', pts: '{n}点', gear: '{n}速', times: '{n}回', time: ['朝', '昼', '夕焼け', '夜'], nitro: 'ニトロ', fired: '発射！', nitroOn: 'ニトロ！', nitroSub: 'ぶつかっても突き進む', combo: 'コンボ ×{n}', close: 'ギリギリ！', smash: '突破！', revOk: '逆走クリア',
-    beat: '最高記録を更新！', newBest: '最高記録を達成！', over: '走行終了', chal: '友だちの記録 {n} km に挑戦！', chalWin: '友だちの記録 {n} km を超えました！', chalLose: '友だちの記録まであと {n} km でした。', reached: '{s}まで走りました。', copied: '挑戦状をコピーしました！', copyFail: 'コピーできませんでした。ページのリンクを送ってください。', shareText: 'ワールドヘリテージ・ドリフトで {n} km 走破！超えられる？', error: 'エラー：',
+    beat: '最高記録を更新！', newBest: '最高記録を達成！', over: '走行終了', chal: '友だちの記録 {n} km に挑戦！', chalWin: '友だちの記録 {n} km を超えました！', chalLose: '友だちの記録まであと {n} km でした。', reached: '{s}まで走りました。', copied: '挑戦状をコピーしました！', copyFail: 'コピーできませんでした。ページのリンクを送ってください。', shareText: 'ワールドヘリテージ・ドリフトで {n} km、{p}点！超えられる？', error: 'エラー：',
     st: [['韓国 韓屋の村', '河回と良洞・2010年 世界遺産登録', '韓'], ['日本 京都の町並み', '古都京都の文化財・1994年登録', '京'], ['ギリシャ サントリーニ島', 'エーゲ海の火山島', 'サ'], ['アルプスの村', 'ユングフラウとアレッチ・2001年登録', 'ア'], ['エジプト ギザのピラミッド', 'メンフィスとその墓地遺跡・1979年登録', 'エ'], ['インド タージ・マハル', 'アグラのムガル建築・1983年登録', 'タ'], ['イタリア ローマ', 'ローマ歴史地区・1980年登録', 'ロ'], ['ペルー マチュ・ピチュ', 'アンデスのインカ都市・1983年登録', 'マ']] },
   zh: { tag: 'zh-CN', loc: 'zh-CN', label: '简体中文', title: '世界遗产漂移', h1: '世界遗产<br>漂移', lead: '驰骋世界遗产的竞速之旅，<br>谁能跑得最远？',
-    hp: '耐久度', hit: '碰撞！', hitSub: '耐久度 -{n}%', best: '最远纪录', bestScore: '最高得分', start: '开始驾驶', help: '点按屏幕左右两侧变换车道，惊险闪避可积攒氮气。耐久度降到0%时游戏结束。', keys: '键盘：← → 移动、Space 氮气、P 暂停', kofi: '你的打赏速度有多快？', langs: '语言',
+    hp: '耐久度', hit: '碰撞！', hitSub: '耐久度 -{n}%', distPts: '距离分', playPts: '操作分', playSub: '连击、超车、城市、逆行', total: '总分', newScore: '创造最高得分！', formula: '总分 = 每 1 km 得 1,000分 + 操作分', best: '最远纪录', bestScore: '最高得分', start: '开始驾驶', help: '点按屏幕左右两侧变换车道，惊险闪避可积攒氮气。耐久度降到0%时游戏结束。', keys: '键盘：← → 移动、Space 氮气、P 暂停', kofi: '你的打赏速度有多快？', langs: '语言',
     paused: '已暂停', sfx: '音效', mus: '背景音乐', resume: '继续驾驶', retry: '重新开始', thisRun: '本次纪录', score: '得分', maxCombo: '最高连击', near: '惊险超车', again: '再跑一次', share: '向好友发起挑战', stamps: '到访过的关卡', soundBtn: '开关声音', nitroBtn: '氮气加速',
     mission: '逆行！躲开后方来车', pts: '{n}分', gear: '{n}挡', times: '{n}次', time: ['早晨', '白天', '黄昏', '夜晚'], nitro: '氮气', fired: '冲刺！', nitroOn: '氮气加速！', nitroSub: '撞上也能一路冲过去', combo: '连击 ×{n}', close: '好险！', smash: '突破！', revOk: '逆行成功',
-    beat: '打破最远纪录！', newBest: '创造新纪录！', over: '驾驶结束', chal: '挑战好友的 {n} km 纪录！', chalWin: '你超越了好友的 {n} km 纪录！', chalLose: '距离好友的纪录还差 {n} km。', reached: '你抵达了{s}。', copied: '挑战书已复制！', copyFail: '复制失败，请直接发送网页链接。', shareText: '我在《世界遗产漂移》跑了 {n} km！你能超过我吗？', error: '错误：',
+    beat: '打破最远纪录！', newBest: '创造新纪录！', over: '驾驶结束', chal: '挑战好友的 {n} km 纪录！', chalWin: '你超越了好友的 {n} km 纪录！', chalLose: '距离好友的纪录还差 {n} km。', reached: '你抵达了{s}。', copied: '挑战书已复制！', copyFail: '复制失败，请直接发送网页链接。', shareText: '我在《世界遗产漂移》跑了 {n} km，拿到 {p}分！你能超过我吗？', error: '错误：',
     st: [['韩国 韩屋村', '河回与良洞 · 2010年列入世界遗产', '韩'], ['日本 京都街道', '古京都历史遗迹 · 1994年列入', '京'], ['希腊 圣托里尼', '爱琴海上的火山岛', '圣'], ['阿尔卑斯山村', '少女峰与阿莱奇 · 2001年列入', '阿'], ['埃及 吉萨金字塔', '孟菲斯及其墓地 · 1979年列入', '埃'], ['印度 泰姬陵', '阿格拉的莫卧儿建筑 · 1983年列入', '泰'], ['意大利 罗马', '罗马历史中心 · 1980年列入', '罗'], ['秘鲁 马丘比丘', '安第斯山的印加古城 · 1983年列入', '马']] }
 };
 const FONTS = {
@@ -761,6 +772,8 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   const hud = {}; function put(id, v) { if (hud[id] !== v) { hud[id] = v; $(id).textContent = v; } }
   const TACH = []; for (let i = 0; i < 12; i++) { const e = document.createElement('i'); e.style.height = 6 + i * .8 + 'px'; $('tach').appendChild(e); TACH.push(e); }
   const fmt = n => Math.round(n).toLocaleString(Lang.L.loc);
+  // 총점 = 거리 점수(1 km = 1,000점) + 플레이 점수(콤보, 추월, 도시 도착, 역주행)
+  const KM_POINTS = 1000, distPts = () => Math.round(+dist.toFixed(2) * KM_POINTS), total = () => distPts() + Math.round(score);
   const pts = n => tr('pts', { n: fmt(n) });
   let toastTimer; function toast(m) { $('toast').textContent = m; $('toast').className = 'show'; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').className = '', 2200); }
   function card(a, b) { $('sc-name').textContent = a; $('sc-sub').textContent = b; const e = $('stage-card'); e.className = ''; void e.offsetWidth; e.className = 'on'; }
@@ -798,9 +811,9 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
     pop(tr('hit'), tr('hitSub', { n: d })); comboT = 1.4; if (was > 30 && hp <= 30) Snd.alarm(); return false;
   }
   function gameover() {
-    state = 'gameover'; const nb = dist > best; if (nb) { best = dist; store.set('km', +best.toFixed(3)); } if (score > bestScore) { bestScore = Math.round(score); store.set('score', bestScore); }
-    records(); $('final-dist').textContent = dist.toFixed(2) + ' km'; $('final-best').textContent = best.toFixed(2) + ' km'; $('final-score').textContent = fmt(score); $('final-combo').textContent = '×' + maxCombo; $('final-near').textContent = tr('times', { n: nearN });
-    $('go-title').textContent = tr(nb ? 'newBest' : 'over'); const T = THEMES[stageIdx];
+    state = 'gameover'; const nb = dist > best; if (nb) { best = dist; store.set('km', +best.toFixed(3)); } const sum = total(), nbs = sum > bestScore; if (nbs) { bestScore = sum; store.set('score', bestScore); }
+    records(); $('final-dist').textContent = dist.toFixed(2) + ' km'; $('final-best').textContent = best.toFixed(2) + ' km'; $('bd-dist').textContent = fmt(distPts()); $('bd-eq').textContent = dist.toFixed(2) + ' km × ' + fmt(KM_POINTS); $('bd-play').textContent = '+ ' + fmt(score); $('final-score').textContent = '= ' + pts(sum); $('final-bests').textContent = fmt(bestScore); $('final-combo').textContent = '×' + maxCombo; $('final-near').textContent = tr('times', { n: nearN });
+    $('go-title').textContent = tr(nb ? 'newBest' : nbs ? 'newScore' : 'over'); const T = THEMES[stageIdx];
     $('gameover-msg').textContent = challenge > 0 ? (dist >= challenge ? tr('chalWin', { n: challenge.toFixed(2) }) : tr('chalLose', { n: Math.max(.01, challenge - dist).toFixed(2) })) : tr('reached', { s: T.name });
     $('stamps').innerHTML = THEMES.map((t, i) => `<i class="${visited.includes(i) ? 'got' : ''}${i === stageIdx ? ' now' : ''}" title="${t.name}">${t.ab}</i>`).join('');
     show('gameover');
@@ -941,7 +954,7 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   }
   let frame2 = 0;
   function hudUpdate() {
-    put('v-dist', dist.toFixed(2)); put('v-speed', String(Math.round(V * 3.6))); put('v-score', pts(score)); put('hud-level', String(level)); put('gear', tr('gear', { n: gear + 1 })); put('theme-badge', THEMES[stageIdx].name); put('time-badge', Lang.L.time[skyAt(tod).label]);
+    put('v-dist', dist.toFixed(2)); put('v-speed', String(Math.round(V * 3.6))); put('v-score', pts(total())); put('hud-level', String(level)); put('gear', tr('gear', { n: gear + 1 })); put('theme-badge', THEMES[stageIdx].name); put('time-badge', Lang.L.time[skyAt(tod).label]);
     const pr = clamp((P - stageStart) / STAGE_LEN, 0, 1).toFixed(3); if (hud.pr !== pr) { hud.pr = pr; $('stage-fill').style.transform = `scaleX(${pr})`; }
     if (hud.hp !== hp) { hud.hp = hp; $('hp-fill').style.transform = `scaleX(${hp / 100})`; $('hp-fill').style.background = hp > 60 ? '#35a68e' : hp > 30 ? '#f2b33d' : '#ff4a35'; $('v-hp').textContent = hp + '%'; $('hp').className = 'hud-sub num' + (hp <= 30 ? ' low' : ''); }
     const n = Math.round(clamp((rpm - 800) / 7000, 0, 1) * 12); if (hud.n !== n) { hud.n = n; TACH.forEach((e, i) => e.style.background = i < n ? i > 9 ? '#ff5a41' : i > 7 ? '#f2b33d' : '#f6efe0' : ''); }
@@ -1102,7 +1115,7 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   click('tg-sfx', () => { store.set('sfx', !Snd.opt.sfx); Snd.opt.sfx = !Snd.opt.sfx; sound(); }); click('tg-mus', () => { store.set('mus', !Snd.opt.mus); sound(); });
   click('btn-mute', () => { const on = Snd.opt.sfx || Snd.opt.mus; store.set('sfx', !on); store.set('mus', !on); sound(); }); sound();
   click('btn-share', () => {
-    const web = /^https?:/.test(location.protocol), url = web ? location.href.split(/[?#]/)[0] + '?km=' + dist.toFixed(2) : '', text = tr('shareText', { n: dist.toFixed(2) }) + (url ? ' ' + url : '');
+    const web = /^https?:/.test(location.protocol), url = web ? location.href.split(/[?#]/)[0] + '?km=' + dist.toFixed(2) : '', text = tr('shareText', { n: dist.toFixed(2), p: fmt(total()) }) + (url ? ' ' + url : '');
     const copy = () => { const no = () => toast(tr('copyFail')); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(tr('copied')), no); else no(); };
     if (navigator.share && navigator.maxTouchPoints > 0) navigator.share({ text }).catch(e => { if (e.name !== 'AbortError') copy(); }); else copy();
   });
