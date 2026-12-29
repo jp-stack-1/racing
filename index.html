@@ -709,7 +709,7 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   const LANE_W = 3.8, ROAD = 5.9, STAGE_LEN = 1600;
   const BASE_V = 34, MAX_V = 84, V_PER_KM = 9;            // m/s
   const WORLD = 1.35;                                     // 풍경이 흐르는 빠르기 (속도감)
-  const REV_V = 8.6, REV_V_MAX = 13;                      // 역주행 때 차가 다가오는 빠르기
+  const REV_V = 8.6, REV_V_MAX = 13, REV_VIEW = 3;                      // 역주행 때 차가 다가오는 빠르기
   const REV_FIRST = 1.0, REV_EVERY = 1.9, REV_TIME = 10;  // km, km, 초
   const HP = { cone: 12, block: 25, car: 30, big: 45, rev: 25 }; // 충돌 때 줄어드는 내구성(%). 주행 중에는 회복되지 않습니다.
   const NITRO_TIME = 3.6, NITRO_MUL = 1.5, TRAFFIC = .42;
@@ -889,12 +889,12 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
 
     // 역주행
     const wasRev = isRev;
-    if (!isRev && dist >= revNext && boostT <= 0 && P - stageStart > 60) { isRev = true; revT = REV_TIME; obs = []; waveAt = odo + 26; flash = .8; $('mission-banner').className = 'active'; $('nitro').className = ''; Snd.siren(); Snd.screech(1, 1, .5); shake = .4; }
+    if (!isRev && dist >= revNext && boostT <= 0 && P - stageStart > 60) { isRev = true; revT = REV_TIME; obs = []; waveAt = odo + 33; flash = .8; $('mission-banner').className = 'active'; $('nitro').className = ''; Snd.siren(); Snd.screech(1, 1, .5); shake = .4; }
     else if (isRev) { revT -= dt; $('mission-time').style.transform = `scaleX(${clamp(revT / REV_TIME, 0, 1)})`; if (revT <= 0) { isRev = false; revNext = dist + REV_EVERY; obs = []; waveAt = odo + Math.max(130, V * WORLD * 2.4); flash = .8; grace = 1; score += 1000; nitro = Math.min(1, nitro + .5); $('mission-banner').className = ''; $('nitro').className = 'on'; pop(tr('revOk'), '+' + pts(1000)); comboT = Math.max(comboT, 2); Snd.chime(); Snd.screech(-1, 1, .4); } }
     rv += clamp((isRev ? 1 : 0) - rv, -dt * 2.6, dt * 2.6);
 
     // 장애물 만들기
-    const gapT = gapSec(), ref = isRev ? ws : Vt * WORLD, ahead = isRev ? ws * 4 : clamp(ref * 4.6, 200, 300);
+    const gapT = gapSec(), ref = isRev ? ws : Vt * WORLD, ahead = isRev ? Math.max(38, ws * 4) : clamp(ref * 4.6, 200, 300);
     while (wasRev === isRev && waveAt < odo + ahead) { if (isRev) waveAt += pack(waveAt - odo); else wave(waveAt - odo); waveAt += ref * gapT * (.92 + Math.random() * .3); }
 
     // 충돌과 추월
@@ -949,7 +949,7 @@ THEMES.forEach((t, i) => { delete t.name; delete t.sub; delete t.ab; ['name', 's
   const D = 7.5, SEG = 4, N = 76, ss = new Float32Array(N + 1), of = new Float32Array(N + 1), el = new Float32Array(N + 1), sy = new Float32Array(N + 1), sx = new Float32Array(N + 1), sk = new Float32Array(N + 1);
   let cam = 0, PD = D, hor = 200, Y0 = 300, S0 = 26, offP = 0, yaw = 0, eP = 0, eS = 1;
   function setup() {
-    const e = rv * rv * (3 - 2 * rv); PD = D * (1 + e); cam = P - PD; hor = lerp(H * .37, H * .22, e); Y0 = lerp(H * .8, H * .98, e) - hor; const b = boostT > 0 ? clamp(Math.min(boostT * 2, (NITRO_TIME - boostT) * 4), 0, 1) : 0; S0 = clamp(Math.min(W * .262, H * .19), 50, 165) * (1 - b * .1 - (isRev ? 0 : clamp((V - 30) / 60, 0, 1) * .07)) / LANE_W; eP = elev(P); eS = 1 - e * .8;
+    const e = rv * rv * (3 - 2 * rv); PD = D * (1 + e * (REV_VIEW - 1)); cam = P - PD; const carY = Math.max(H * .45, H > 520 ? 290 : 185), hR = Math.max(H * .18, (carY - H * .98 / REV_VIEW) / (1 - 1 / REV_VIEW)); hor = lerp(H * .37, hR, e); Y0 = lerp(H * .8, H * .98, e) - hor; const b = boostT > 0 ? clamp(Math.min(boostT * 2, (NITRO_TIME - boostT) * 4), 0, 1) : 0; S0 = clamp(Math.min(W * .262, H * .19), 50, 165) * (1 + e * .2) * (1 - b * .1 - (isRev ? 0 : clamp((V - 30) / 60, 0, 1) * .07)) / LANE_W; eP = elev(P); eS = 1 - e * .8;
     let s = cam + 2.6, sl = 0, o = 0; ss[0] = s; of[0] = 0; let g = Math.floor(s / SEG + 1) * SEG;
     for (let i = 1; i <= N; i++) { const n = g + (i - 1) * SEG, d = n - s; sl += curve(s) * d; o += sl * d; ss[i] = n; of[i] = o; s = n; }
     offP = lin(of, P); yaw = (lin(of, cam + 80) - offP) / 80 * .55;
