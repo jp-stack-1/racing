@@ -629,10 +629,12 @@ const THEMES = [
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---- 조절하기 쉬운 난이도 값 ---- */
-  const LANE_W = 3.8, ROAD = 5.9, STAGE_LEN = 1200;
-  const BASE_V = 28, MAX_V = 66, V_PER_KM = 6;            // m/s
-  const REV_FIRST = 1.0, REV_EVERY = 1.9, REV_TIME = 9;   // km, km, 초
-  const NITRO_TIME = 3.6, NITRO_MUL = 1.6, TRAFFIC = .42;
+  const LANE_W = 3.8, ROAD = 5.9, STAGE_LEN = 1600;
+  const BASE_V = 34, MAX_V = 84, V_PER_KM = 9;            // m/s
+  const WORLD = 1.35;                                     // 풍경이 흐르는 빠르기 (속도감)
+  const REV_V = 8.6, REV_V_MAX = 13;                      // 역주행 때 차가 다가오는 빠르기
+  const REV_FIRST = 1.0, REV_EVERY = 1.9, REV_TIME = 10;  // km, km, 초
+  const NITRO_TIME = 3.6, NITRO_MUL = 1.5, TRAFFIC = .42;
 
   /* ---- 화면 ---- */
   const canvas = $('game-canvas'), ctx = canvas.getContext('2d', { alpha: false });
@@ -649,7 +651,7 @@ const THEMES = [
   const CARS = [carRear('#2f6fb7', '#16375f'), carRear('#f4f2ec', '#8d9299'), carRear('#3c424e', '#171a21'), carRear('#35a68e', '#17564a'), carRear('#f2b33d', '#99631a', 'taxi'), carRear('#c9ced6', '#6c737e', 'van')];
   const BIG = [truck(), bus()], BLOCKS = [barrier(), cones()], ME = playerRear(), MEF = playerFront();
   function glowCv(r, g, b) { const c = cv(64, 64), x = c.getContext('2d'), q = x.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, `rgba(${r},${g},${b},1)`); q.addColorStop(.3, `rgba(${r},${g},${b},.35)`); q.addColorStop(1, `rgba(${r},${g},${b},0)`); x.fillStyle = q; x.fillRect(0, 0, 64, 64); return c; }
-  const G_WARM = glowCv(255, 190, 100), G_RED = glowCv(255, 50, 30), G_WHITE = glowCv(255, 246, 214), G_BLUE = glowCv(70, 170, 255);
+  const G_AMB = glowCv(255, 150, 20), G_WARM = glowCv(255, 190, 100), G_RED = glowCv(255, 50, 30), G_WHITE = glowCv(255, 246, 214), G_BLUE = glowCv(70, 170, 255);
   const CLOUD = (() => { const c = cv(320, 110), g = c.getContext('2d'); for (let i = 0; i < 26; i++) { const x = 50 + hash(i, 1) * 220, y = 70 - Math.sin((x - 30) / 260 * 3.14) * 30 * hash(i, 2), r = 18 + hash(i, 3) * 26, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.5)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); } return c; })();
   const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   THEMES.forEach(t => { t._ = { gA: rgb(t.gA), gB: rgb(t.gB), road: rgb(t.road), c0: rgb(t.curb[0]), c1: rgb(t.curb[1]) }; t.bag = []; t.props.forEach(p => { for (let i = 0; i < p[1]; i++) t.bag.push(p[0]); }); });
@@ -723,27 +725,55 @@ const THEMES = [
   function smoke(off, sz) { parts.push({ k: 'smoke', wx: px + off, ws: P, x: 0, y: 0, vx: (Math.random() - .5) * 26, vy: -14 - Math.random() * 22, l: .5 + Math.random() * .45, t: 0, r: (8 + Math.random() * 9) * sz, init: true }); }
 
   /* ---- 장애물: 항상 지나갈 길이 하나는 남습니다 ---- */
+  const gapSec = () => isRev ? Math.max(1.0, 1.55 - (level - 1) * .06) : Math.max(.6, 1.12 - (level - 1) * .075);
+  const laneOf = o => o.tl === undefined ? o.lane : o.tl;
+  let waveId = 0;
+  // 다가올 장애물 묶음을 차례로 지나갈 수 있는 차선 목록. 비어 있으면 막힌 길입니다.
+  function reach(from) {
+    const v = Math.max(8, worldV()), base = isRev ? v : Math.min(V, Vt) * WORLD, dir = isRev ? -1 : 1, W = new Map();
+    for (const o of obs) { if (o.done) continue; const ds = (o.s - P) * dir; if (ds < -2) continue; const t = ds / Math.max(1, v - o.rate * base); if (!W.has(o.w)) W.set(o.w, { t, l: new Set() }); const g = W.get(o.w); g.t = Math.min(g.t, t); g.l.add(laneOf(o)); }
+    let R = [from], pt = 0; for (const g of [...W.values()].sort((a, b) => a.t - b.t)) { const m = Math.floor((g.t - pt) / .26); R = [0, 1, 2].filter(l => !g.l.has(l) && R.some(q => Math.abs(q - l) <= m)); pt = g.t; if (!R.length) break; } return R;
+  }
   function wave(u) {
-    if (Math.random() < .62) safe = clamp(safe + (Math.random() < .5 ? -1 : 1), 0, 2);
-    let open = [0, 1, 2].filter(l => l !== safe); const solid = Math.random() < (isRev ? .25 : .3);
+    const R = reach(lane), near = [0, 1, 2].filter(l => !R.length || R.some(q => Math.abs(q - l) <= 1)); prev = safe, other = near.filter(l => l !== prev); safe = other.length && Math.random() < (isRev ? .55 : .68) ? other[Math.random() * other.length | 0] : near[Math.random() * near.length | 0];
+    let open = [0, 1, 2].filter(l => l !== safe); const solid = Math.random() < (isRev ? .2 : .26);
     if (!solid) open = open.filter(l => !obs.some(o => o.solid && !o.done && o.lane === l)); // 차가 공사 표지판을 통과하지 않도록
-    if (!open.length) return; let n = Math.random() < clamp(.16 + level * .07, 0, isRev ? .4 : .72) ? 2 : 1; if (Math.random() < .5) open.reverse();
+    if (!open.length) return; const n = Math.random() < clamp(.3 + level * .07, 0, isRev ? .55 : .8) ? 2 : 1; if (Math.random() < .5) open.reverse(); if (Math.random() < .8) open.sort((a, b) => (b === prev) - (a === prev)); waveId++; // 직전에 비어 있던 차선을 자주 막습니다
     for (const l of open.slice(0, n)) {
       const big = !solid && !isRev && Math.random() < .2, spr = solid ? BLOCKS[Math.random() * 2 | 0] : big ? BIG[Math.random() * 2 | 0] : CARS[Math.random() * CARS.length | 0];
-      const rate = solid ? 0 : isRev ? -.15 : TRAFFIC; obs.push({ s: isRev ? P - u * (1 - rate) : P + u * (1 - rate), lane: l, solid, rate, spr, big, a: 0, risk: false, near: false });
+      const rate = solid ? 0 : isRev ? -.15 : TRAFFIC, turn = !solid && Math.random() < clamp(isRev ? .9 : .36 + level * .04, 0, isRev ? .9 : .7);
+      obs.push({ s: isRev ? P - u * (1 - rate) : P + u * (1 - rate), lane: l, x: (l - 1) * LANE_W, w: waveId, solid, rate, spr, big, a: 0, risk: false, turnAt: turn ? (isRev ? 2.4 + Math.random() * 1.2 : 1.5 + Math.random() * 1.1) : -1, sig: 0, lean: 0 });
     }
   }
+  // 주변 차의 차선 변경: 깜빡이를 켠 뒤 옆 차선으로 넘어갑니다
+  function weave(o, t, dt, base) {
+    if (o.turnAt > 0 && t < o.turnAt) {
+      if (t < 1.35) o.turnAt = -1; else {
+        const opts = [o.lane - 1, o.lane + 1].filter(l => l >= 0 && l < 3); if (Math.random() < .5) opts.reverse();
+        for (const l of opts) {
+          const run = o.rate * base * t, blocked = obs.some(q => q !== o && !q.done && laneOf(q) === l && (q.w === o.w || (q.solid ? (isRev ? q.s < o.s + 4 - run && q.s > o.s - 8 || Math.abs(q.s - o.s) < 9 : q.s > o.s - 8 && q.s < o.s + run + 8) : Math.abs(q.s - o.s) < 9))); if (blocked) continue;
+          o.tl = l; if (!reach(lane).length) { o.tl = undefined; continue; } o.dir = l - o.lane; o.sig = .5; o.turnAt = -1; break;
+        }
+      }
+    }
+    if (o.tl !== undefined) {
+      if (o.sig > 0) o.sig -= dt; else { const to = (o.tl - 1) * LANE_W, d = to - o.x, m = LANE_W / .5 * dt; o.lean += (o.dir * .09 - o.lean) * Math.min(1, dt * 12); if (Math.abs(d) <= m) { o.x = to; o.lane = o.tl; o.tl = undefined; } else o.x += Math.sign(d) * m; }
+    } else o.lean += (0 - o.lean) * Math.min(1, dt * 10);
+  }
   function unblock() { // 부스터가 끝난 뒤 길이 막혀 있으면 열어 줍니다
-    const a = obs.filter(o => !o.done && o.s > P).map(o => ({ o, t: (o.s - P) / (1 - o.rate) })).sort((x, y) => x.t - y.t), gap = V * .75;
-    for (let i = 0; i < a.length; i++) { if (a[i].o.gone) continue; const L = new Set([a[i].o.lane]); if (a[i].t < V * .9) { a[i].o.gone = true; continue; } for (let j = i + 1; j < a.length && a[j].t - a[i].t < gap; j++) { if (a[j].o.gone) continue; L.add(a[j].o.lane); if (L.size > 2) { a[j].o.gone = true; L.delete(a[j].o.lane); } } }
+    const v = V * WORLD; obs = obs.filter(o => o.done || o.s < P || (o.s - P) / (1 - o.rate) > v * .8);
+    const a = obs.filter(o => !o.done && o.s > P).map(o => ({ o, t: (o.s - P) / (1 - o.rate) })).sort((x, y) => x.t - y.t), gap = v * .42;
+    for (let i = 0; i < a.length; i++) { if (a[i].o.gone) continue; const L = new Set([laneOf(a[i].o)]); for (let j = i + 1; j < a.length && a[j].t - a[i].t < gap; j++) { const q = a[j].o; if (q.gone) continue; if (L.size === 2 && !L.has(laneOf(q))) q.gone = true; else { L.add(laneOf(q)); q.w = a[i].o.w; } } }
     obs = obs.filter(o => !o.gone);
   }
   function passed(o) {
-    combo = comboT > 0 ? combo : 0; const side = Math.sign((o.lane - 1) * LANE_W - px) || 1;
+    combo = comboT > 0 ? combo : 0; const side = Math.sign(o.x - px) || 1;
     if (o.risk) { combo++; comboT = 4.2; nearN++; maxCombo = Math.max(maxCombo, combo); const pt = 100 * combo; score += pt; nitro = Math.min(1, nitro + .25); pop(combo > 1 ? '콤보 ×' + combo : '아슬아슬!', '+' + fmt(pt) + '점'); Snd.near(combo); shake = Math.max(shake, .18); if (navigator.vibrate) try { navigator.vibrate(18); } catch (e) {} }
     else { score += 10 * Math.max(1, combo); nitro = Math.min(1, nitro + .035); }
     if (nitro > .995) nitro = 1;
   }
+
+  const worldV = () => isRev ? clamp(REV_V + (level - 1) * .6, REV_V, REV_V_MAX) : V * WORLD;
 
   function update(dt, rdt) {
     clock += dt; tod += dt; const target = (lane - 1) * LANE_W;
@@ -752,7 +782,7 @@ const THEMES = [
 
     level = 1 + Math.floor(dist / .8); Vt = Math.min(BASE_V + dist * V_PER_KM, MAX_V);
     const boost = boostT > 0, slope = (elev(P + 6) - elev(P - 6)) / 12, want = isRev ? Vt * .65 : Vt * (boost ? NITRO_MUL : 1) * (1 - slope * .25);
-    V += clamp(want - V, -30 * dt, (boost ? 60 : 13) * dt); const ws = isRev ? clamp(6.5 + (level - 1) * .5, 6.5, 10) : V, step = ws * dt;
+    V += clamp(want - V, -30 * dt, (boost ? 60 : 17) * dt); const ws = worldV(), step = ws * dt;
     dist += V * dt / 1000; odo += step; P += isRev ? -step : step; bgShift += curve(P) * ws * dt * (isRev ? -60 : 150);
     if (!bestHit && best > .3 && dist > best) { bestHit = true; toast('최고 기록 돌파!'); Snd.chime(); }
 
@@ -765,23 +795,25 @@ const THEMES = [
     grace = Math.max(0, grace - dt); if (comboT > 0) { comboT -= dt; if (comboT <= 0) { combo = 0; $('combo').className = ''; } }
 
     // 역주행
-    if (!isRev && dist >= revNext && boostT <= 0 && P - stageStart > 60) { isRev = true; revT = REV_TIME; obs = []; waveAt = odo + 24; flash = .8; $('mission-banner').className = 'active'; $('nitro').className = ''; Snd.siren(); Snd.screech(1, 1, .5); shake = .4; }
-    else if (isRev) { revT -= dt; $('mission-time').style.transform = `scaleX(${clamp(revT / REV_TIME, 0, 1)})`; if (revT <= 0) { isRev = false; revNext = dist + REV_EVERY; obs = []; waveAt = odo + Math.max(110, V * 3); flash = .8; grace = 1; score += 1000; nitro = Math.min(1, nitro + .5); $('mission-banner').className = ''; $('nitro').className = 'on'; pop('역주행 성공', '+1,000점'); comboT = Math.max(comboT, 2); Snd.chime(); Snd.screech(-1, 1, .4); } }
+    if (!isRev && dist >= revNext && boostT <= 0 && P - stageStart > 60) { isRev = true; revT = REV_TIME; obs = []; waveAt = odo + 26; flash = .8; $('mission-banner').className = 'active'; $('nitro').className = ''; Snd.siren(); Snd.screech(1, 1, .5); shake = .4; }
+    else if (isRev) { revT -= dt; $('mission-time').style.transform = `scaleX(${clamp(revT / REV_TIME, 0, 1)})`; if (revT <= 0) { isRev = false; revNext = dist + REV_EVERY; obs = []; waveAt = odo + Math.max(130, V * WORLD * 2.4); flash = .8; grace = 1; score += 1000; nitro = Math.min(1, nitro + .5); $('mission-banner').className = ''; $('nitro').className = 'on'; pop('역주행 성공', '+1,000점'); comboT = Math.max(comboT, 2); Snd.chime(); Snd.screech(-1, 1, .4); } }
     rv += clamp((isRev ? 1 : 0) - rv, -dt * 2.6, dt * 2.6);
 
     // 장애물 만들기
-    const gapT = Math.max(.74, 1.4 - (level - 1) * .085) * (isRev ? 1.45 : 1), ref = isRev ? ws : Vt, ahead = isRev ? ws * 4 : clamp(Vt * 5.5, 170, 300);
-    while (waveAt < odo + ahead) { wave(waveAt - odo); waveAt += ref * gapT * (.92 + Math.random() * .35); }
+    const gapT = gapSec(), ref = isRev ? ws : Vt * WORLD, ahead = isRev ? ws * 4 : clamp(ref * 4.6, 200, 300);
+    while (waveAt < odo + ahead) { wave(waveAt - odo); waveAt += ref * gapT * (.92 + Math.random() * .3); }
 
     // 충돌과 추월
-    const dir = isRev ? -1 : 1, base = isRev ? ws : Math.min(V, Vt);
+    const dir = isRev ? -1 : 1, base = isRev ? ws : Math.min(V, Vt) * WORLD;
     for (let i = obs.length - 1; i >= 0; i--) {
       const o = obs[i]; o.s += o.rate * base * dt * dir; o.a = Math.min(1, o.a + dt * 2.5);
-      const ds = (o.s - P) * dir, lx = (o.lane - 1) * LANE_W - px, close = Math.max(1, ws - o.rate * base), t = ds / close;
-      if (!o.done && ds > 0 && t < .72 && Math.abs(lx) < LANE_W * .55) o.risk = true;
+      const ds = (o.s - P) * dir, close = Math.max(1, ws - o.rate * base), t = ds / close, was = o.pd === undefined ? ds : o.pd; o.pd = ds;
+      if (!o.solid && !o.done) weave(o, t, dt, base);
+      const lx = o.x - px;
+      if (!o.done && ds > 0 && t < .66 && Math.abs(lx) < LANE_W * .55) o.risk = true;
       if (!o.whoosh && !o.solid && t < .2 && Math.abs(lx) > 1.9) { o.whoosh = true; Snd.pass(Math.sign(lx), Math.abs(lx) < 5, o.big); }
-      if (!o.done && Math.abs(ds) < 1.9 && Math.abs(lx) < 2.0) {
-        if (boost || grace > 0) { o.done = true; if (boost) { obs.splice(i, 1); const q = at(o.s); flies.push({ spr: o.spr, x: q.x + (o.lane - 1) * LANE_W * q.k, y: q.y, k: q.k, vx: (Math.random() - .5) * 900, vy: -520 - Math.random() * 300, r: 0, vr: (Math.random() - .5) * 14, t: 0 }); score += 50; pop('돌파!', '+50점'); comboT = Math.max(comboT, 1.2); shake = .5; Snd.smash(); for (let j = 0; j < 12; j++) { const a = Math.random() * 6.28; parts.push({ k: 'spark', x: q.x + (o.lane - 1) * LANE_W * q.k, y: q.y - 20, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300 - 120, l: .5, t: 0, r: 3, c: '#ffb04a' }); } continue; } }
+      if (!o.done && ds < 1.9 && was > -1.9 && Math.abs(lx) < 2.0) {
+        if (boost || grace > 0) { o.done = true; if (boost) { obs.splice(i, 1); const q = at(o.s); flies.push({ spr: o.spr, x: q.x + o.x * q.k, y: q.y, k: q.k, vx: (Math.random() - .5) * 900, vy: -520 - Math.random() * 300, r: 0, vr: (Math.random() - .5) * 14, t: 0 }); score += 50; pop('돌파!', '+50점'); comboT = Math.max(comboT, 1.2); shake = .5; Snd.smash(); for (let j = 0; j < 12; j++) { const a = Math.random() * 6.28; parts.push({ k: 'spark', x: q.x + o.x * q.k, y: q.y - 20, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300 - 120, l: .5, t: 0, r: 3, c: '#ffb04a' }); } continue; } }
         else { crash(o); return; }
       }
       if (!o.done && ds < -2) { o.done = true; passed(o); }
@@ -795,13 +827,13 @@ const THEMES = [
     stageStart += STAGE_LEN; stageIdx = (stageIdx + 1) % 8; stageNo++; const t = THEMES[stageIdx]; evict([posMod(stageIdx - 1, 8), stageIdx, (stageIdx + 1) % 8]); if (quiet) return;
     visit(stageIdx); score += 500; card(t.name, t.sub); Snd.Music.stage(t.m); Snd.chime();
   }
-  const TOP = [48, 84, 128, 178, 238, 310, 420];
+  const TOP = [48, 84, 128, 178, 238, 320, 480];
   function transmission(dt, boost) {
     const kmh = V * 3.6; shiftT = Math.max(0, shiftT - dt);
     if (shiftT <= 0) { if (gear < 6 && kmh > TOP[gear] * .93) { gear++; shiftT = .13; Snd.shiftUp(boost ? 1 : .75); } else if (gear > 0 && kmh < TOP[gear - 1] * .68) { gear--; shiftT = .1; Snd.shot('shift', .25, 1.2); } }
     const slip = clamp(1 - kmh / 40, 0, 1) * 3600, want = clamp(kmh / TOP[gear] * 7700 + slip + Math.abs(pv) * 28 + Math.sin(clock * 9) * 35 + (boost ? 350 : 0), 1000, 8300);
     rpm += (want - rpm) * Math.min(1, dt * (shiftT > 0 ? 20 : 11));
-    if (++frame % 2 === 0) { const accel = clamp((Vt * (isRev ? .65 : boost ? NITRO_MUL : 1) - V) / 6, 0, 1); Snd.engine(rpm, shiftT > 0 ? .1 : boost ? 1 : .5 + accel * .5 - (isRev ? .2 : 0), .46); Snd.env(clamp(V / 85, 0, 1), wet, boost); }
+    if (++frame % 2 === 0) { const accel = clamp((Vt * (isRev ? .65 : boost ? NITRO_MUL : 1) - V) / 6, 0, 1); Snd.engine(rpm, shiftT > 0 ? .1 : boost ? 1 : .5 + accel * .5 - (isRev ? .2 : 0), .46); Snd.env(clamp(V / 92, 0, 1), wet, boost); }
   }
   let frame = 0;
   function ambience(dt) {
@@ -822,7 +854,7 @@ const THEMES = [
   const D = 7.5, SEG = 4, N = 76, ss = new Float32Array(N + 1), of = new Float32Array(N + 1), el = new Float32Array(N + 1), sy = new Float32Array(N + 1), sx = new Float32Array(N + 1), sk = new Float32Array(N + 1);
   let cam = 0, PD = D, hor = 200, Y0 = 300, S0 = 26, offP = 0, yaw = 0, eP = 0, eS = 1;
   function setup() {
-    const e = rv * rv * (3 - 2 * rv); PD = D * (1 + e); cam = P - PD; hor = lerp(H * .37, H * .22, e); Y0 = lerp(H * .8, H * .98, e) - hor; const b = boostT > 0 ? clamp(Math.min(boostT * 2, (NITRO_TIME - boostT) * 4), 0, 1) : 0; S0 = clamp(Math.min(W * .262, H * .19), 50, 165) * (1 - b * .1) / LANE_W; eP = elev(P); eS = 1 - e * .8;
+    const e = rv * rv * (3 - 2 * rv); PD = D * (1 + e); cam = P - PD; hor = lerp(H * .37, H * .22, e); Y0 = lerp(H * .8, H * .98, e) - hor; const b = boostT > 0 ? clamp(Math.min(boostT * 2, (NITRO_TIME - boostT) * 4), 0, 1) : 0; S0 = clamp(Math.min(W * .262, H * .19), 50, 165) * (1 - b * .1 - (isRev ? 0 : clamp((V - 30) / 60, 0, 1) * .07)) / LANE_W; eP = elev(P); eS = 1 - e * .8;
     let s = cam + 2.6, sl = 0, o = 0; ss[0] = s; of[0] = 0; let g = Math.floor(s / SEG + 1) * SEG;
     for (let i = 1; i <= N; i++) { const n = g + (i - 1) * SEG, d = n - s; sl += curve(s) * d; o += sl * d; ss[i] = n; of[i] = o; s = n; }
     offP = lin(of, P); yaw = (lin(of, cam + 80) - offP) / 80 * .55;
@@ -838,7 +870,7 @@ const THEMES = [
     if (n < .99) ctx.drawImage(sp.d, x - w / 2, y - h, w, h); if (n > .01) { ctx.globalAlpha = a * n; ctx.drawImage(sp.n, x - w / 2, y - h, w, h); } if (flip) ctx.restore(); ctx.globalAlpha = 1;
   }
   function glow(c, x, y, r, a) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.drawImage(c, x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
-  function quad(x1, w1, y1, x2, w2, y2, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x1 - w1, y1); ctx.lineTo(x1 + w1, y1); ctx.lineTo(x2 + w2, y2); ctx.lineTo(x2 - w2, y2); ctx.fill(); }
+  function quad(x1, w1, y1, x2, w2, y2, c) { if (c) ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x1 - w1, y1); ctx.lineTo(x1 + w1, y1); ctx.lineTo(x2 + w2, y2); ctx.lineTo(x2 - w2, y2); ctx.fill(); }
   const BGX = [700, 620, 885, 690, 745, 700, 720, 720];
   function backdrop(i, a, n) {
     if (a <= 0) return; const b = bg(i), z = Math.max(H * .37 * .93 / BGH, W / 2200), w = BGW * z, h = BGH * z, x = posMod(W / 2 - BGX[i] * z - bgShift * z, w) - w, y = hor - h + 8;
@@ -848,7 +880,7 @@ const THEMES = [
   function render() {
     const S = skyAt(tod), n = S.n, T = THEMES[stageIdx], gloom = T.wx === 'rain' || T.wx === 'mist' ? .45 * wx : 0;
     const gray = [150, 160, 172].map(v => v * (1 - n * .8)), top = S.top.map((v, i) => lerp(v, gray[i] * .8, gloom)), bot = S.bot.map((v, i) => lerp(v, gray[i], gloom));
-    ctx.save(); if (shake > 0 && !calm) ctx.translate((Math.random() - .5) * 22 * shake, (Math.random() - .5) * 16 * shake); setup();
+    ctx.save(); if (!calm) { const rumble = state === 'playing' && !isRev ? clamp((V - 45) / 90, 0, .5) * 1.8 : 0; if (shake > 0 || rumble) ctx.translate((Math.random() - .5) * (22 * shake + rumble), (Math.random() - .5) * (16 * shake + rumble)); } setup();
 
     // 하늘
     let g = ctx.createLinearGradient(0, 0, 0, hor); g.addColorStop(0, css(top)); g.addColorStop(1, css(bot)); ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, hor + 50);
@@ -880,7 +912,10 @@ const THEMES = [
       if (z < 120 && i) { // 풀과 자갈, 노면 잔무늬
         const da = clamp((120 - z) / 40, 0, 1), dk = css(shade(t._.gA.map(v => v * .84), f), da), lt = css(shade(t._.gA.map(v => Math.min(255, v * 1.13 + 6)), f), da);
         for (let q = 0; q < 14; q++) { const h1 = hash(seg, q), c = at(s + hash(q, seg) * SEG), e = q % 2 ? 1 : -1, x = c.x + e * (ROAD + 1.3 + h1 * h1 * 26) * c.k; if (x < -20 || x > W + 20 || c.y > H + 10) continue; ctx.fillStyle = q % 3 ? dk : lt; ctx.beginPath(); ctx.ellipse(x, c.y, (.16 + h1 * .3) * c.k, .09 * c.k, 0, 0, 7); ctx.fill(); }
-        if (z < 60) { ctx.fillStyle = n > .5 ? 'rgba(200,215,255,.05)' : 'rgba(255,255,255,.08)'; for (let q = 0; q < 9; q++) { const c = at(s + hash(q + 40, seg) * SEG); ctx.fillRect(c.x + (hash(seg, q + 60) * 2 - 1) * ROAD * .95 * c.k, c.y, .3 * c.k, .07 * c.k); } }
+        if (z < 60) { ctx.fillStyle = n > .5 ? 'rgba(200,215,255,.05)' : 'rgba(255,255,255,.08)'; const sl = .25 + (isRev ? 0 : V / 34); for (let q = 0; q < 8; q++) { const s0 = s + hash(q + 40, seg) * SEG, m = (hash(seg, q + 60) * 2 - 1) * ROAD * .95, c = at(s0), e = at(s0 + sl); quad(c.x + m * c.k, .07 * c.k, c.y, e.x + m * e.k, .07 * e.k, e.y); } }
+      }
+      if (z < 170) for (let q = Math.ceil(s / 8); q * 8 < ss[i + 1]; q++) { // 촘촘한 시선 유도봉이 속도감을 만듭니다
+        const c = at(q * 8), w = Math.max(1, .13 * c.k), h = .95 * c.k; if (c.y - h > H) continue; for (const e of [-1, 1]) { const x = c.x + e * (ROAD + 1.02) * c.k; ctx.fillStyle = css(shade([240, 238, 230], f)); ctx.fillRect(x - w / 2, c.y - h, w, h); ctx.fillStyle = n > .4 ? '#ff7a4d' : css(shade(t._.c0, f)); ctx.fillRect(x - w / 2, c.y - h * .86, w, h * .26); }
       }
       // 길가 건물, 나무, 가로등
       for (let q = Math.ceil(s / 9); q * 9 < ss[i + 1]; q++) {
@@ -907,7 +942,9 @@ const THEMES = [
   }
   function shadow(x, y, k, w) { ctx.fillStyle = 'rgba(8,10,20,.4)'; ctx.beginPath(); ctx.ellipse(x, y - .03 * k, w * k, .24 * k, 0, 0, 7); ctx.fill(); }
   function drawOb(o, n) {
-    const c = at(o.s), x = c.x + (o.lane - 1) * LANE_W * c.k, k = c.k * 1.26, a = o.a * (o.done && isRev ? .55 : 1); if (c.y - o.spr.h * k > H) return; ctx.globalAlpha = a; shadow(x, c.y, k, o.spr.w * .47); blit(o.spr, x, c.y, k, false, a, n);
+    const c = at(o.s), x = c.x + o.x * c.k, k = c.k * 1.26, a = o.a * (o.done && isRev ? .55 : 1); if (c.y - o.spr.h * k > H) return; ctx.globalAlpha = a; shadow(x, c.y, k, o.spr.w * .47);
+    if (Math.abs(o.lean) > .005) { ctx.save(); ctx.translate(x, c.y); ctx.rotate(o.lean); ctx.translate(-x, -c.y); blit(o.spr, x, c.y, k, false, a, n); ctx.restore(); } else blit(o.spr, x, c.y, k, false, a, n);
+    if (o.tl !== undefined && clock * 5 % 1 < .6) { const gx = x + o.dir * (o.big ? 1.15 : .98) * k, gy = c.y - (o.big ? 1.05 : .84) * k; glow(G_AMB, gx, gy, Math.max(13, 1.3 * k), a); ctx.fillStyle = '#ffb21e'; ctx.beginPath(); ctx.arc(gx, gy, Math.max(2.2, .15 * k), 0, 7); ctx.fill(); }
     if (!o.solid && n > .2) { const y = c.y - (o.big ? .95 : .8) * k; for (const e of [-1, 1]) glow(G_RED, x + e * (o.big ? 1 : .8) * k, y, .85 * k, .6 * n * a); }
   }
   function drawMe(n) {
@@ -929,7 +966,7 @@ const THEMES = [
     ctx.globalAlpha = 1; for (const f of flies) { ctx.save(); ctx.translate(f.x, f.y - f.spr.h * f.k * .5); ctx.rotate(f.r); const k = f.k * (1 + f.t * .8); ctx.drawImage(n > .5 ? f.spr.n : f.spr.d, -f.spr.w * k / 2, -f.spr.h * k / 2, f.spr.w * k, f.spr.h * k); ctx.restore(); }
   }
   function warnings() { // 역주행 때 화면 아래에서 들어올 차를 미리 알려 줍니다
-    const zB = D * Y0 / (H * .97 - hor), k = S0 * D / zB; for (let l = 0; l < 3; l++) { const o = obs.find(o => o.lane === l && !o.done && o.s < cam + zB && (cam + zB - o.s) < 17); if (!o) continue; const x = at(cam + zB).x + (l - 1) * LANE_W * k, y = H - 46, b = .65 + .35 * Math.sin(clock * 22); ctx.globalAlpha = b; ctx.fillStyle = '#d9432f'; ctx.beginPath(); ctx.moveTo(x, y - 34); ctx.lineTo(x + 26, y + 12); ctx.lineTo(x - 26, y + 12); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(x - 2.5, y - 16, 5, 14); ctx.fillRect(x - 2.5, y + 1, 5, 5); ctx.globalAlpha = 1; }
+    const zB = D * Y0 / (H * .97 - hor), k = S0 * D / zB; for (let l = 0; l < 3; l++) { const o = obs.find(o => o.lane === l && !o.done && o.s < cam + zB && (cam + zB - o.s) < 17); if (!o) continue; const x = at(cam + zB).x + o.x * k, y = H - 46, b = .65 + .35 * Math.sin(clock * 22); ctx.globalAlpha = b; ctx.fillStyle = '#d9432f'; ctx.beginPath(); ctx.moveTo(x, y - 34); ctx.lineTo(x + 26, y + 12); ctx.lineTo(x - 26, y + 12); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(x - 2.5, y - 16, 5, 14); ctx.fillRect(x - 2.5, y + 1, 5, 5); ctx.globalAlpha = 1; }
   }
   function weather(T, n) {
     const k = T.wx; if (!k || wx < .02) return; const v = V / 60;
@@ -938,7 +975,7 @@ const THEMES = [
     const m = k === 'snow' ? drops.length : k === 'dust' ? 40 : 34; ctx.globalAlpha = wx * (k === 'dust' ? .4 : .9);
     for (let i = 0; i < m; i++) { const d = drops[i], fall = k === 'snow' ? 95 : k === 'dust' ? 14 : 62, y = posMod(d[1] * H + clock * (fall * d[2] + V * 3.2 * d[2]), H + 20) - 10, x0 = posMod(d[0] * W + Math.sin(clock * 1.3 + d[3]) * 24 + clock * (k === 'dust' ? 150 : 22), W + 20) - 10, x = x0 + (x0 - W / 2) * (y / H) * .5 * v; ctx.fillStyle = k === 'snow' ? '#fff' : T.pc[i % T.pc.length]; const r = (k === 'snow' ? 2.7 : k === 'dust' ? 1.6 : 3.6) * d[2]; ctx.beginPath(); if (k === 'petal') ctx.ellipse(x, y, r * 1.5, r * (.4 + .5 * Math.abs(Math.sin(clock * 3 + d[3]))), clock * 2 + d[3], 0, 7); else ctx.arc(x, y, r, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
   }
-  function speedLines() { const a = boostT > 0 ? .5 : clamp((V - 46) / 60, 0, .25); if (a <= 0 || calm || state !== 'playing') return; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.6; ctx.beginPath(); const R = Math.hypot(W, H); for (let i = 0; i < 26; i++) { const t = Math.random() * 6.28, r = R * (.34 + Math.random() * .2), l = r + 40 + Math.random() * 90, c = Math.cos(t), s = Math.sin(t); ctx.moveTo(W / 2 + c * r, hor + s * r); ctx.lineTo(W / 2 + c * l, hor + s * l); } ctx.stroke(); }
+  function speedLines() { const a = boostT > 0 ? .55 : isRev ? 0 : clamp((V - 30) / 130, 0, .38); if (a <= 0 || calm || state !== 'playing') return; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.6; ctx.beginPath(); const R = Math.hypot(W, H); for (let i = 0; i < 14 + a * 50; i++) { const t = Math.random() * 6.28, r = R * (.34 + Math.random() * .2), l = r + 40 + Math.random() * 90, c = Math.cos(t), s = Math.sin(t); ctx.moveTo(W / 2 + c * r, hor + s * r); ctx.lineTo(W / 2 + c * l, hor + s * l); } ctx.stroke(); }
 
   /* ---- 루프: 기기가 느리면 해상도를 자동으로 낮춥니다 ---- */
   let last = performance.now(), slow = 0;
